@@ -1,8 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import Header from './components/Header.jsx'
 import ProductsGrid from './components/ProductsGrid.jsx'
 import CartSidebar from './components/CartSidebar.jsx'
 import ConfirmDialog from './components/ConfirmDialog.jsx'
+import Notification from './components/Notification.jsx'
+import SearchBar from './components/SearchBar.jsx'
+import { showToast } from './lib/toast.js'
 import './App.css'
 
 const INITIAL_PRODUCTS = [
@@ -21,8 +24,8 @@ function App() {
   const [cart, setCart] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [isCartOpen, setIsCartOpen] = useState(false)
-  const [notification, setNotification] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
   const pendingAction = useRef(null)
 
   useEffect(() => {
@@ -33,12 +36,10 @@ function App() {
     return () => clearTimeout(timer)
   }, [])
 
-  const showNotification = useCallback((message) => {
-    setNotification(message)
-    setTimeout(() => setNotification(null), 2000)
-  }, [])
-
   const addToCart = useCallback((productId) => {
+    const product = products.find(p => p.id === productId)
+    if (!product) return
+
     setCart(prev => {
       const existing = prev.find(item => item.product.id === productId)
       if (existing) {
@@ -48,24 +49,38 @@ function App() {
             : item
         )
       }
-      const product = products.find(p => p.id === productId)
       return [...prev, { product, quantity: 1 }]
     })
-    showNotification('已加入購物車！')
-  }, [products, showNotification])
+    showToast(`「${product.name}」已加入購物車`)
+  }, [products])
 
   const updateQuantity = useCallback((productId, change) => {
     setCart(prev => {
       const updated = prev.map(item =>
         item.product.id === productId
-          ? { ...item, quantity: item.quantity + change }
+          ? { ...item, quantity: Math.max(0, item.quantity + change) }
           : item
       ).filter(item => item.quantity > 0)
       return updated
     })
   }, [])
 
+  const setQuantity = useCallback((productId, quantity) => {
+    const q = Math.max(1, quantity)
+    setCart(prev => prev.map(item =>
+      item.product.id === productId
+        ? { ...item, quantity: q }
+        : item
+    ))
+  }, [])
+
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
+
+  const filteredProducts = useMemo(() => {
+    if (!searchQuery.trim()) return products
+    const q = searchQuery.trim().toLowerCase()
+    return products.filter(p => p.name.toLowerCase().includes(q))
+  }, [products, searchQuery])
 
   const showDialog = useCallback((config) => {
     setDialog(config)
@@ -92,7 +107,7 @@ function App() {
 
   const handleCheckout = useCallback(async () => {
     if (cart.length === 0) {
-      showNotification('購物車是空的！')
+      showToast('購物車是空的！', 'error')
       return
     }
 
@@ -105,10 +120,10 @@ function App() {
 
     if (!confirmed) return
 
-    showNotification('結帳成功！感謝您的購買。')
+    showToast('結帳成功！感謝您的購買。')
     setCart([])
     setIsCartOpen(false)
-  }, [cart, cartCount, showDialog, showNotification])
+  }, [cart, cartCount, showDialog])
 
   const handleRemoveRequest = useCallback((productId, productName) => {
     showDialog({
@@ -119,10 +134,10 @@ function App() {
     }).then(confirmed => {
       if (confirmed) {
         setCart(prev => prev.filter(item => item.product.id !== productId))
-        showNotification(`已移除「${productName}」`)
+        showToast(`已移除「${productName}」`)
       }
     })
-  }, [showDialog, showNotification])
+  }, [showDialog])
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -139,10 +154,16 @@ function App() {
     <div className="container">
       <Header cartCount={cartCount} onCartClick={() => setIsCartOpen(prev => !prev)} />
 
-      {notification && <div className="notification">{notification}</div>}
+      <Notification />
+
+      <SearchBar value={searchQuery} onChange={setSearchQuery} />
+
+      {!isLoading && searchQuery && filteredProducts.length === 0 && (
+        <div className="search-empty">找不到符合「{searchQuery}」的商品</div>
+      )}
 
       <ProductsGrid
-        products={products}
+        products={filteredProducts}
         isLoading={isLoading}
         onAddToCart={addToCart}
       />
@@ -152,6 +173,7 @@ function App() {
         cart={cart}
         onClose={() => setIsCartOpen(false)}
         onUpdateQuantity={updateQuantity}
+        onSetQuantity={setQuantity}
         onRemoveRequest={handleRemoveRequest}
         onCheckout={handleCheckout}
       />

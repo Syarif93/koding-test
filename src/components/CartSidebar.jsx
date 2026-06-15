@@ -1,7 +1,8 @@
 import CartItem from './CartItem.jsx'
 
-function CartSidebar({ isOpen, cart, onClose, onUpdateQuantity, onRemoveRequest, onCheckout }) {
+function CartSidebar({ isOpen, cart, onClose, onUpdateQuantity, onSetQuantity, onRemoveRequest, onCheckout }) {
   const total = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0)
+  const totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0)
 
   return (
     <>
@@ -20,13 +21,17 @@ function CartSidebar({ isOpen, cart, onClose, onUpdateQuantity, onRemoveRequest,
                 key={item.product.id}
                 item={item}
                 onUpdateQuantity={onUpdateQuantity}
+                onSetQuantity={onSetQuantity}
                 onRemoveRequest={onRemoveRequest}
               />
             ))
           )}
         </div>
         <div className="cart-total">
-          <div className="total-price">總計: NT$ <span>{total}</span></div>
+          <div className="cart-summary">
+            <span className="cart-summary-label">共 <strong>{totalQuantity}</strong> 件商品</span>
+            <div className="total-price">總計: NT$ <span>{total}</span></div>
+          </div>
           <button className="checkout-btn" onClick={onCheckout}>結帳</button>
         </div>
       </div>
